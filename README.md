@@ -1,216 +1,179 @@
-# [Kimi Vendor Verifier](https://www.kimi.com/blog/kimi-vendor-verifier.html)
+# Model Verifier
 
-English | [中文](README_zh.md)
+General OpenAI-compatible model and vendor verification tooling.
 
-A model evaluation tool based on [inspect-ai](https://github.com/UKGovernmentBEIS/inspect_ai) framework for benchmarking Kimi models.
+This project helps model users and infrastructure providers verify that an API endpoint behaves correctly before trusting benchmark results. It includes lightweight preflight probes, a tool-call smoke test, and `inspect-ai` benchmark runners.
 
-## Supported Benchmarks
+This repo is derived from [MoonshotAI/Kimi-Vendor-Verifier](https://github.com/MoonshotAI/Kimi-Vendor-Verifier), which was released with the [Kimi Vendor Verifier](https://www.kimi.com/blog/kimi-vendor-verifier) announcement. The original MIT license is retained.
 
-| Benchmark | Description | Dataset |
-|-----------|-------------|---------|
-| **AIME 2025** | American Invitational Mathematics Examination | [math-ai/aime25](https://huggingface.co/datasets/math-ai/aime25) |
-| **MMMU Pro Vision** | Multimodal understanding (vision, 10-way multiple choice) | [MMMU/MMMU_Pro](https://huggingface.co/datasets/MMMU/MMMU_Pro) |
-| **OCRBench** | OCR text recognition | [echo840/OCRBench](https://huggingface.co/datasets/echo840/OCRBench) |
+## Supported Checks
 
-### Required Parameters
+| Check | Purpose |
+| --- | --- |
+| `verify_params.py` | Small request probes for base compatibility, thinking toggles, reasoning output, and sampling parameter behavior |
+| `tool_calls_verify.py` | Tool-call trigger, JSON argument, multi-turn replay, and final-answer smoke test |
+| `eval.py aime2025` | Text reasoning benchmark using AIME 2025 |
+| `eval.py mmmu` | Vision multiple-choice benchmark using MMMU Pro |
+| `eval.py ocrbench` | Vision OCR benchmark using OCRBench |
 
-| Benchmark | Mode | Temperature | TopP | Max Tokens | Epochs |
-|-----------|------|-------------|------|------------|--------|
-| OCRBench | Non-Thinking | 0.6 | 0.95 | 8192 | 1 |
-| OCRBench | Thinking | 1.0 | 0.95 | 16384 | 1 |
-| MMMU | Non-Thinking | 0.6 | 0.95 | 16384 | 1 |
-| MMMU | Thinking | 1.0 | 0.95 | 65536 | 1 |
-| AIME 2025 | Non-Thinking | 0.6 | 0.95 | 16384 | 32 |
-| AIME 2025 | Thinking | 1.0 | 0.95 | 98304 | 32 |
+Vision benchmarks require an endpoint that accepts OpenAI-style image inputs. Text-only models should start with `verify_params.py`, `tool_calls_verify.py`, and `aime2025`.
 
 ## Setup
 
-### 1. Install Dependencies
-
 ```bash
 uv sync && uv pip install -e .
+cp .env.example .env
 ```
 
-### 2. Configure Environment
+Configure either generic env vars:
 
 ```bash
-export KIMI_API_KEY="your-api-key"
-export KIMI_BASE_URL="your-base-url"
+export MODEL_VERIFIER_API_KEY="your-api-key"
+export MODEL_VERIFIER_BASE_URL="https://api.example.com/v1"
+export MODEL_VERIFIER_MODEL="your-model-id"
 ```
 
-Or copy `.env.example` to `.env` and fill in the values.
-
-### 3. Pre-flight Check
-
-Before running benchmarks, verify that the API correctly enforces parameter constraints:
+Or use OpenAI-compatible fallbacks:
 
 ```bash
-# Kimi Official API
-uv run python verify_params.py --model kimi/your-model-id --think-mode kimi --all
-
-# Opensource deployments (vLLM/SGLang/KTransformers)
-uv run python verify_params.py --model your-model-id --think-mode opensource --all
+export OPENAI_API_KEY="your-api-key"
+export OPENAI_BASE_URL="https://api.example.com/v1"
 ```
 
-This checks that immutable parameters (temperature, top_p, etc.) are correctly enforced. **All tests must pass before proceeding with benchmark evaluations.**
+## Preflight
 
-## Running Evaluations
-
-### OCRBench (Quick Validation)
-
-#### Non-Thinking
+Run direct API probes with a raw model ID:
 
 ```bash
-uv run python eval.py ocrbench --model kimi/your-model-id \
-    --think-mode kimi --max-tokens 8192 --stream
+uv run python verify_params.py --model "$MODEL_VERIFIER_MODEL"
 ```
 
-#### Thinking
+Probe both non-thinking and thinking modes:
 
 ```bash
-uv run python eval.py ocrbench --model kimi/your-model-id \
-    --thinking --think-mode kimi --max-tokens 16384 --stream
+uv run python verify_params.py \
+  --model "$MODEL_VERIFIER_MODEL" \
+  --all \
+  --think-mode thinking-param \
+  --reasoning-effort high \
+  --sampling-policy report
 ```
 
-### MMMU Pro Vision
-
-#### Non-Thinking
+Run the tool-call smoke test:
 
 ```bash
-uv run python eval.py mmmu --model kimi/your-model-id \
-    --think-mode kimi --max-tokens 16384 --stream
+uv run python tool_calls_verify.py --model "$MODEL_VERIFIER_MODEL"
 ```
 
-#### Thinking
+For endpoints that return `reasoning_content` and require it to be replayed in tool-call conversations:
 
 ```bash
-uv run python eval.py mmmu --model kimi/your-model-id \
-    --thinking --think-mode kimi --max-tokens 65536 --stream
+uv run python tool_calls_verify.py \
+  --model "$MODEL_VERIFIER_MODEL" \
+  --thinking \
+  --think-mode thinking-param \
+  --reasoning-effort high \
+  --require-reasoning-content
 ```
 
-### AIME 2025
+## Thinking Modes
 
-#### Non-Thinking
+| Mode | Request extension |
+| --- | --- |
+| `none` | No thinking toggle |
+| `thinking-param` | `{"thinking": {"type": "enabled"}}` or `disabled` |
+| `chat-template` | `{"chat_template_kwargs": {"thinking": true}}` or `false` |
+
+Use `--extra-body` to add vendor routing or provider-specific fields:
 
 ```bash
-uv run python eval.py aime2025 --model kimi/your-model-id \
-    --think-mode kimi --max-tokens 16384 --stream
+uv run python verify_params.py \
+  --model "$MODEL_VERIFIER_MODEL" \
+  --extra-body '{"provider":{"only":["example-vendor"]}}'
 ```
 
-#### Thinking
+## Benchmark Runs
+
+Benchmark runs use the `inspect-ai` provider name `verifier`. Pass the model as `verifier/<raw-model-id>`.
 
 ```bash
-uv run python eval.py aime2025 --model kimi/your-model-id \
-    --thinking --think-mode kimi --max-tokens 98304 --stream
+uv run python eval.py aime2025 \
+  --model "verifier/$MODEL_VERIFIER_MODEL" \
+  --max-tokens 16384 \
+  --stream \
+  --epochs 1
 ```
 
-> **Tip**: Run OCRBench first for quick validation (~10 min). Once verified, proceed with MMMU and AIME full evaluations.
-
-## Reference
-
-### Parameters
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `benchmark` | Task: `ocrbench`, `mmmu`, `aime2025` | `ocrbench` |
-| `--model` | Model identifier, e.g., `kimi/your-model-id` | **Required** |
-| `--max-tokens` | Max output tokens (see Required Parameters) | **Required** |
-| `--thinking` | Enable thinking mode (requires `--think-mode kimi/opensource`) | Off |
-| `--think-mode` | Thinking param format: `kimi` or `opensource` (vLLM/SGLang/KTransformers) | `kimi` |
-| `--temperature` | Sampling temperature | thinking: 1.0, non-thinking: 0.6 |
-| `--top-p` | Top-p sampling | `0.95` |
-| `--stream` | Enable streaming (recommended for long inference) | Off |
-| `--max-connections` | Max concurrent connections | Per benchmark |
-| `--epochs` | Number of sampling epochs | Per benchmark |
-| `--client-timeout` | HTTP timeout in seconds | `86400` |
-
-### Thinking Mode Parameters
-
-| Model Type | Parameters | extra_body |
-|------------|------------|------------|
-| Kimi Official + thinking off | `--think-mode kimi` | `{"thinking": {"type": "disabled"}}` |
-| Kimi Official + thinking on | `--thinking --think-mode kimi` | `{"thinking": {"type": "enabled"}}` |
-| Opensource + thinking off | `--think-mode opensource` | `{"chat_template_kwargs": {"thinking": false}}` |
-| Opensource + thinking on | `--thinking --think-mode opensource` | `{"chat_template_kwargs": {"thinking": true}}` |
-
-### View Results
+Thinking-mode example:
 
 ```bash
-# Use inspect view to browse logs
+uv run python eval.py aime2025 \
+  --model "verifier/$MODEL_VERIFIER_MODEL" \
+  --thinking \
+  --think-mode thinking-param \
+  --reasoning-effort high \
+  --max-tokens 65536 \
+  --stream \
+  --epochs 1
+```
+
+Vision examples:
+
+```bash
+uv run python eval.py ocrbench \
+  --model "verifier/$MODEL_VERIFIER_MODEL" \
+  --max-tokens 8192 \
+  --stream
+
+uv run python eval.py mmmu \
+  --model "verifier/$MODEL_VERIFIER_MODEL" \
+  --max-tokens 16384 \
+  --stream
+```
+
+## Recommended Starting Points
+
+| Scenario | Command |
+| --- | --- |
+| Unknown endpoint | `verify_params.py --sampling-policy report` |
+| Tool-capable endpoint | `tool_calls_verify.py` |
+| Text-only benchmark | `eval.py aime2025 --epochs 1` |
+| Vision-capable endpoint | `eval.py ocrbench` before `eval.py mmmu` |
+| Long reasoning run | Add `--stream`, lower `--max-connections`, and increase server/proxy timeouts |
+
+## Sampling Policy
+
+`verify_params.py` can report or enforce behavior for `temperature`, `top_p`, `presence_penalty`, and `frequency_penalty` probes:
+
+| Policy | Behavior |
+| --- | --- |
+| `report` | Print whether each parameter is accepted or rejected without failing |
+| `accept` | Fail if a sampled parameter is rejected |
+| `reject` | Fail if a sampled parameter is accepted |
+| `skip` | Do not run sampling probes |
+
+## Results
+
+```bash
 uv run inspect view
-
-# Logs are saved in logs/ directory
-```
-
-### Resume Interrupted Evaluations
-
-```bash
 uv run inspect eval-retry logs/<log-file>.eval
 ```
 
-## Notes
-
-### AIME 2025 Evaluation
-
-AIME evaluation generates many output tokens. Keep in mind:
-
-1. **Timeout Settings**
-   - **Client**: Default `--client-timeout 86400` (24h), usually no change needed
-   - **Server**: Ensure server timeout is also set long enough
-   - **Gateway/Proxy**: If using nginx/ALB, adjust `proxy_read_timeout` etc.
-
-2. **Streaming**
-   - **Strongly recommended** to use `--stream`
-   - Non-streaming requests may timeout in thinking mode
-   - Streaming keeps connection alive, avoiding gateway timeouts
-
-3. **Concurrency Control**
-   - Default `max_connections=100`, adjust based on server capacity
-   - If seeing many 429s or `RemoteProtocolError`, reduce concurrency
-
-4. **Quick Validation**
-   - First run with `--epochs 1` to verify configuration
-   - Then run full `--epochs 32` evaluation
-
-```bash
-# Step 1: Quick validation (30 samples x 1 epoch)
-uv run python eval.py aime2025 --model kimi/your-model-id \
-    --thinking --think-mode kimi --max-tokens 98304 --stream --epochs 1
-
-# Step 2: Full evaluation (30 samples x 32 epochs)
-uv run python eval.py aime2025 --model kimi/your-model-id \
-    --thinking --think-mode kimi --max-tokens 98304 --stream
-```
-
-### Automatic Retry
-
-The following network errors are **automatically retried** (exponential backoff, 1-60s):
-
-| Error Type | Description |
-|------------|-------------|
-| `RateLimitError` / `429` | Server rate limiting |
-| `APIConnectionError` | Connection failure |
-| `ReadError` / `RemoteProtocolError` | Network read error |
-
-> Non-network errors (e.g., model output format issues) are not retried and logged for analysis.
+Logs are written to `logs/`.
 
 ## Project Structure
 
+```text
+├── eval.py                 # Main inspect-ai benchmark CLI
+├── verify_params.py        # Direct API compatibility probes
+├── tool_calls_verify.py    # Tool-call smoke test
+├── model_verifier_api.py   # OpenAI-compatible inspect-ai provider
+├── aime2025.py             # AIME 2025 benchmark
+├── mmmu_pro_vision.py      # MMMU Pro Vision benchmark
+├── ocr_bench.py            # OCRBench benchmark
+└── pyproject.toml
 ```
-├── eval.py              # Main evaluation CLI
-├── verify_params.py     # Pre-flight parameter validation
-├── kimi_model.py        # Kimi Model API implementation
-├── aime2025.py          # AIME 2025 benchmark
-├── mmmu_pro_vision.py   # MMMU Pro Vision benchmark
-├── ocr_bench.py         # OCRBench benchmark
-├── logs/                # Evaluation logs
-└── pyproject.toml       # Project configuration
-```
-
-## Contact Us
-
-If you have any questions or suggestions, please contact contact-kvv@kimi.com.
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+MIT. See [LICENSE](LICENSE).

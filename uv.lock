@@ -2,6 +2,10 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 
+[options]
+exclude-newer = "2026-05-20T22:02:55.48505Z"
+exclude-newer-span = "P7D"
+
 [[package]]
 name = "aioboto3"
 version = "15.5.0"
@@ -969,29 +973,6 @@ wheels = [
 ]
 
 [[package]]
-name = "kimi-vendor-verifier"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "httpx", extra = ["http2"] },
-    { name = "inspect-ai" },
-    { name = "inspect-evals" },
-    { name = "loguru" },
-    { name = "math-verify" },
-    { name = "openai" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", extras = ["http2"], specifier = ">=0.28.1" },
-    { name = "inspect-ai", specifier = ">=0.3.158" },
-    { name = "inspect-evals", specifier = ">=0.3.103" },
-    { name = "loguru", specifier = ">=0.7.3" },
-    { name = "math-verify", specifier = ">=0.8.0" },
-    { name = "openai", specifier = ">=2.14.0" },
-]
-
-[[package]]
 name = "latex2sympy2-extended"
 version = "1.10.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1220,6 +1201,29 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/44/1c/ccf35892684d3a408202e296e56843743e0b4fb1629e59432ea88cdb3909/mmh3-5.2.0-cp314-cp314t-win32.whl", hash = "sha256:6d541038b3fc360ec538fc116de87462627944765a6750308118f8b509a8eec7", size = 41970, upload-time = "2025-07-29T07:43:27.666Z" },
     { url = "https://files.pythonhosted.org/packages/75/b2/b9e4f1e5adb5e21eb104588fcee2cd1eaa8308255173481427d5ecc4284e/mmh3-5.2.0-cp314-cp314t-win_amd64.whl", hash = "sha256:e912b19cf2378f2967d0c08e86ff4c6c360129887f678e27e4dde970d21b3f4d", size = 43063, upload-time = "2025-07-29T07:43:28.582Z" },
     { url = "https://files.pythonhosted.org/packages/6a/fc/0e61d9a4e29c8679356795a40e48f647b4aad58d71bfc969f0f8f56fb912/mmh3-5.2.0-cp314-cp314t-win_arm64.whl", hash = "sha256:e7884931fe5e788163e7b3c511614130c2c59feffdc21112290a194487efb2e9", size = 40455, upload-time = "2025-07-29T07:43:29.563Z" },
+]
+
+[[package]]
+name = "model-verifier"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "httpx", extra = ["http2"] },
+    { name = "inspect-ai" },
+    { name = "inspect-evals" },
+    { name = "loguru" },
+    { name = "math-verify" },
+    { name = "openai" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", extras = ["http2"], specifier = ">=0.28.1" },
+    { name = "inspect-ai", specifier = ">=0.3.158" },
+    { name = "inspect-evals", specifier = ">=0.3.103" },
+    { name = "loguru", specifier = ">=0.7.3" },
+    { name = "math-verify", specifier = ">=0.8.0" },
+    { name = "openai", specifier = ">=2.14.0" },
 ]
 
 [[package]]

@@ -37,12 +37,12 @@ RETRYABLE_READ_ERRORS = (
 
 def _get_file_logger() -> logging.Logger:
     """Get or create file logger for retry events."""
-    logger = logging.getLogger("kimi_retry")
+    logger = logging.getLogger("model_verifier_retry")
     if not logger.handlers:
         logger.setLevel(logging.INFO)
         log_dir = Path(__file__).parent / "logs"
         log_dir.mkdir(exist_ok=True)
-        handler = logging.FileHandler(log_dir / "kimi_retry.log", encoding="utf-8")
+        handler = logging.FileHandler(log_dir / "model_verifier_retry.log", encoding="utf-8")
         handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
         logger.addHandler(handler)
     return logger
@@ -98,14 +98,14 @@ def _log_event(
                 "model": model_name,
                 "timestamp": datetime.now().isoformat(),
             },
-            source="kimi_model",
+            source="model_verifier_api",
         )
     except Exception as e:
         print(f"[DEBUG] transcript unavailable: {type(e).__name__}", file=sys.stderr)
 
 
-class KimiAPI(OpenAICompatibleAPI):
-    """Kimi API provider with streaming and custom retry logic."""
+class ModelVerifierAPI(OpenAICompatibleAPI):
+    """OpenAI-compatible provider with streaming and custom retry logic."""
 
     def __init__(
         self,
@@ -124,10 +124,15 @@ class KimiAPI(OpenAICompatibleAPI):
 
         super().__init__(
             model_name=model_name,
-            base_url=base_url or os.environ.get("KIMI_BASE_URL", "https://api.moonshot.cn/v1"),
-            api_key=api_key or os.environ.get("KIMI_API_KEY"),
+            base_url=base_url
+            or os.environ.get("MODEL_VERIFIER_BASE_URL")
+            or os.environ.get("OPENAI_BASE_URL")
+            or "https://api.openai.com/v1",
+            api_key=api_key
+            or os.environ.get("MODEL_VERIFIER_API_KEY")
+            or os.environ.get("OPENAI_API_KEY"),
             config=config,
-            service="kimi",
+            service="verifier",
             stream=stream,
             **model_args,
         )
@@ -274,6 +279,6 @@ class KimiAPI(OpenAICompatibleAPI):
         return wait_exponential_jitter(initial=1, max=60, jitter=2)
 
 
-@modelapi(name="kimi")
-def kimi() -> type[KimiAPI]:
-    return KimiAPI
+@modelapi(name="verifier")
+def verifier() -> type[ModelVerifierAPI]:
+    return ModelVerifierAPI

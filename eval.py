@@ -1,4 +1,5 @@
 import argparse
+import json
 
 from inspect_ai import eval
 
@@ -6,7 +7,7 @@ from aime2025 import aime2025
 from mmmu_pro_vision import mmmu_pro_10c
 from ocr_bench import ocrbench
 
-import kimi_model  # noqa: F401 - registers kimi model API
+import model_verifier_api  # noqa: F401 - registers verifier model API
 
 BENCHMARKS = {
     "ocrbench": ocrbench,
@@ -22,24 +23,28 @@ BENCH_CONFIGS = {
 }
 
 
-def get_thinking_extra_body(thinking: bool, mode: str) -> dict:
-    """Build extra_body for thinking mode based on backend type.
-
-    Args:
-        thinking: Enable thinking mode
-        mode: Backend type - "kimi", "opensource", or "none" (no thinking param)
-    """
+def get_extra_body(
+    thinking: bool,
+    mode: str,
+    reasoning_effort: str | None = None,
+    extra_body: dict | None = None,
+) -> dict:
+    """Build provider-specific OpenAI-compatible request extensions."""
+    body = {}
     if mode == "none":
-        # Non-hybrid model, no thinking param needed
-        return {}
-    elif mode == "opensource":
+        pass
+    elif mode == "chat-template":
         # Open-source inference frameworks (vLLM, SGLang, KTransformers, etc.)
-        if thinking:
-            return {"chat_template_kwargs": {"thinking": True}}
-        else:
-            return {"chat_template_kwargs": {"thinking": False}}
-    else:  # kimi
-        return {"thinking": {"type": "enabled" if thinking else "disabled"}}
+        body["chat_template_kwargs"] = {"thinking": thinking}
+    elif mode == "thinking-param":
+        body["thinking"] = {"type": "enabled" if thinking else "disabled"}
+
+    if thinking and reasoning_effort:
+        body["reasoning_effort"] = reasoning_effort
+    if extra_body:
+        body.update(extra_body)
+
+    return body
 
 
 def run_eval(
@@ -49,6 +54,8 @@ def run_eval(
     thinking: bool,
     think_mode: str,
     client_timeout: int,
+    reasoning_effort: str | None,
+    extra_body_override: dict | None,
     stream: bool = False,
     temperature: float | None = None,
     top_p: float | None = None,
@@ -61,13 +68,13 @@ def run_eval(
     max_connections = overrides.get("max_connections", config["max_connections"])
     epochs = overrides.get("epochs", config["epochs"])
 
-    extra_body = get_thinking_extra_body(thinking, think_mode)
+    extra_body = get_extra_body(thinking, think_mode, reasoning_effort, extra_body_override)
 
     print(f"\n{'='*60}")
     print(f"Running: {bench_name} | thinking={thinking} | mode={think_mode}")
     print(f"Model: {model}")
     print(f"max_tokens={max_tokens}, max_connections={max_connections}, epochs={epochs}")
-    print(f"temperature={temperature}, top_p={top_p}")
+    print(f"temperature={temperature}, top_p={top_p}, reasoning_effort={reasoning_effort}")
     print(f"stream={stream}, extra_body={extra_body}")
     print(f"{'='*60}\n")
 
@@ -93,7 +100,7 @@ def run_eval(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Kimi Benchmark Evaluation",
+        description="General model benchmark evaluation",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
@@ -106,7 +113,7 @@ def main():
     parser.add_argument(
         "--model",
         required=True,
-        help="Model identifier (e.g., kimi/your-model-id)",
+        help="Inspect model identifier (e.g., verifier/<model-id>)",
     )
     parser.add_argument(
         "--max-tokens",
@@ -121,9 +128,17 @@ def main():
     )
     parser.add_argument(
         "--think-mode",
-        choices=["none", "kimi", "opensource"],
+        choices=["none", "thinking-param", "chat-template"],
         default="none",
-        help="Thinking param format: kimi (SaaS API) or opensource (vLLM/SGLang/KTransformers) (default: kimi)",
+        help="Thinking toggle format for the target endpoint (default: none)",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        help="Optional reasoning effort value added to the request body when --thinking is enabled",
+    )
+    parser.add_argument(
+        "--extra-body",
+        help="JSON object merged into extra_body for vendor routing or provider-specific params",
     )
     parser.add_argument(
         "--max-connections",
@@ -149,7 +164,7 @@ def main():
     parser.add_argument(
         "--temperature",
         type=float,
-        help="Sampling temperature (default: 1.0 for thinking, 0.6 for non-thinking)",
+        help="Sampling temperature",
     )
     parser.add_argument(
         "--top-p",
@@ -164,6 +179,7 @@ def main():
         overrides["max_connections"] = args.max_connections
     if args.epochs is not None:
         overrides["epochs"] = args.epochs
+    extra_body_override = json.loads(args.extra_body) if args.extra_body else None
 
     run_eval(
         args.bench,
@@ -172,6 +188,8 @@ def main():
         args.thinking,
         args.think_mode,
         args.client_timeout,
+        args.reasoning_effort if args.thinking else None,
+        extra_body_override,
         args.stream,
         args.temperature,
         args.top_p,

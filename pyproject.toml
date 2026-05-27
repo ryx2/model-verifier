@@ -1,7 +1,7 @@
 [project]
-name = "kimi-vendor-verifier"
+name = "model-verifier"
 version = "0.1.0"
-description = "Kimi Vendor Verifier"
+description = "General OpenAI-compatible model and vendor verifier"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
@@ -15,7 +15,15 @@ dependencies = [
 ]
 
 [tool.setuptools]
-py-modules = ["kimi_model", "aime2025", "mmmu_pro_vision", "ocr_bench", "eval", "load_aime_questions"]
+py-modules = [
+    "model_verifier_api",
+    "aime2025",
+    "mmmu_pro_vision",
+    "ocr_bench",
+    "eval",
+    "tool_calls_verify",
+    "verify_params",
+]
 
 [project.entry-points.inspect_ai]
-kimi_vendor_verifier = "kimi_model"
+model_verifier = "model_verifier_api"
