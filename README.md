@@ -12,6 +12,7 @@ This repo is derived from [MoonshotAI/Kimi-Vendor-Verifier](https://github.com/M
 | --- | --- |
 | `verify_params.py` | Small request probes for base compatibility, thinking toggles, reasoning output, and sampling parameter behavior |
 | `tool_calls_verify.py` | Tool-call trigger, JSON argument, multi-turn replay, and final-answer smoke test |
+| `concurrency_ramp.py` | OpenAI-compatible streaming throughput ramp across concurrency levels |
 | `eval.py aime2025` | Text reasoning benchmark using AIME 2025 |
 | `eval.py mmmu` | Vision multiple-choice benchmark using MMMU Pro |
 | `eval.py ocrbench` | Vision OCR benchmark using OCRBench |
@@ -63,6 +64,17 @@ Run the tool-call smoke test:
 
 ```bash
 uv run python tool_calls_verify.py --model "$MODEL_VERIFIER_MODEL"
+```
+
+Run a streaming throughput ramp:
+
+```bash
+uv run python concurrency_ramp.py \
+  --base "${MODEL_VERIFIER_BASE_URL%/v1}" \
+  --model "$MODEL_VERIFIER_MODEL" \
+  --concurrencies 1 2 4 8 16 32 64 128 \
+  --out logs/concurrency-ramp.json \
+  --markdown-out logs/concurrency-ramp.md
 ```
 
 For endpoints that return `reasoning_content` and require it to be replayed in tool-call conversations:
@@ -137,6 +149,7 @@ uv run python eval.py mmmu \
 | --- | --- |
 | Unknown endpoint | `verify_params.py --sampling-policy report` |
 | Tool-capable endpoint | `tool_calls_verify.py` |
+| Throughput/latency check | `concurrency_ramp.py --concurrencies 1 2 4 8 16 32 64` |
 | Text-only benchmark | `eval.py aime2025 --epochs 1` |
 | Vision-capable endpoint | `eval.py ocrbench` before `eval.py mmmu` |
 | Long reasoning run | Add `--stream`, lower `--max-connections`, and increase server/proxy timeouts |
@@ -167,6 +180,7 @@ Logs are written to `logs/`.
 ├── eval.py                 # Main inspect-ai benchmark CLI
 ├── verify_params.py        # Direct API compatibility probes
 ├── tool_calls_verify.py    # Tool-call smoke test
+├── concurrency_ramp.py     # Streaming throughput/concurrency ramp
 ├── model_verifier_api.py   # OpenAI-compatible inspect-ai provider
 ├── aime2025.py             # AIME 2025 benchmark
 ├── mmmu_pro_vision.py      # MMMU Pro Vision benchmark

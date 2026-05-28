@@ -23,6 +23,7 @@ py-modules = [
     "eval",
     "tool_calls_verify",
     "verify_params",
+    "concurrency_ramp",
 ]
 
 [project.entry-points.inspect_ai]
